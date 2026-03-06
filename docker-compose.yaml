@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  qwen-gguf-server:
+    build: .
+    container_name: qwen-gguf-server
+    restart: unless-stopped
+    network_mode: bridge
+    ports:
+      - 8880:8080
+    
+    # Enable NVIDIA runtime for GPU acceleration
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - HF_ENDPOINT=https://hf-mirror.com
+      - CUDA_VISIBLE_DEVICES=0,1
+      
+    devices:
+      - /dev/nvidia0:/dev/nvidia0
+      - /dev/nvidia1:/dev/nvidia1
+      - /dev/nvidiactl:/dev/nvidiactl
+      - /dev/nvidia-uvm:/dev/nvidia-uvm
+    
+    volumes:
+      # Mount models directory to access GGUF files
+      - ./models:/models
+      # Optional: Mount logs directory
+      - ./logs:/app/logs
+    
+    # Core startup command for llama.cpp server
+    # Parameters:
+    # --model: Path to the GGUF model file
+    # --host 0.0.0.0: Bind to all interfaces
+    # --port 8080: Server port (OpenAI-compatible API)
+    # --n-gpu-layers 35: Number of layers to offload to GPU (adjust based on VRAM)
+    # --ctx-size 262144: Context window size (Qwen3.5 supports up to 262,144 tokens)
+    command: ["llama-server", "--model", "/models/Qwen3.5-35B-A3B-Q4_K_M.gguf", "--host", "0.0.0.0", "--port", "8080", "--n-gpu-layers", "35", "--ctx-size", "262144"]
+    
+    # 资源限制 (可选，防止容器占用过多CPU)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 2
+              capabilities: [gpu]
